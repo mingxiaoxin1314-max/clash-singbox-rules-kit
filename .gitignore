@@ -1,0 +1,20 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & Temp
+*.log
+*.tmp
+*.bak
+
+# Local secrets or custom profiles
+*.local.json
+*.local.yaml
+*.local.yml
+.env
+.env.*
