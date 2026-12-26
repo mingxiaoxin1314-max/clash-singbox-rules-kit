@@ -104,12 +104,13 @@ fi
 PROXY_URL="http://${PROXY_HOST}:${PROXY_PORT}"
 for domain in "${TEST_DOMAINS[@]}"; do
   url="https://${domain}/"
-  result="$(curl -I -sS --proxy "$PROXY_URL" --connect-timeout "$TIMEOUT" --max-time "$((TIMEOUT * 2))" \
-    -o /dev/null -w '%{http_code} %{time_total}' "$url" 2>&1)" && {
+  if result="$(curl -I -sS --proxy "$PROXY_URL" --connect-timeout "$TIMEOUT" --max-time "$((TIMEOUT * 2))" \
+    -o /dev/null -w '%{http_code} %{time_total}' "$url" 2>&1)"; then
     code="${result%% *}"
     elapsed="${result##* }"
     log_pass "${url} | HTTP ${code} | 耗时 ${elapsed}s"
-  } || {
+  else
     log_fail "${url} 请求或 TLS 握手失败: ${result}"
-  }
+  fi
 done
+

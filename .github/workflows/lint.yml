@@ -1,0 +1,79 @@
+name: Lint & Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Clash Verge JS override
+        run: |
+          node --check clash-verge/dns-fakeip-override.js
+          node -e "
+            const fs = require('fs');
+            const vm = require('vm');
+            const code = fs.readFileSync('clash-verge/dns-fakeip-override.js', 'utf8');
+            const ctx = {};
+            vm.runInNewContext(code, ctx);
+            const out = ctx.main(
+              { 'proxy-groups': [{ name: '节点选择', type: 'select' }], rules: ['MATCH,节点选择'] },
+              'ci-test'
+            );
+            if (!out || out.dns['enhanced-mode'] !== 'fake-ip') {
+              throw new Error('Fake-IP DNS check failed');
+            }
+            if (!out.tun['dns-hijack'].includes('any:53')) {
+              throw new Error('DNS hijack check failed');
+            }
+            if (out.rules[0] !== 'DOMAIN-SUFFIX,local,DIRECT') {
+              throw new Error('Local bypass rule order check failed');
+            }
+          "
+
+      - name: Validate sing-box 1.10+ JSON template
+        run: |
+          python3 -c "
+          import json, pathlib
+          data = json.loads(pathlib.Path('sing-box/config-1.10-template.json').read_text(encoding='utf-8'))
+          assert 'rule_set' in data['route'], 'Missing route.rule_set'
+          rules = data['route']['rules']
+          assert any(r.get('action') == 'sniff' for r in rules), 'Missing action: sniff'
+          assert any(r.get('action') == 'hijack-dns' for r in rules), 'Missing action: hijack-dns'
+          print('sing-box 1.10+ template validation passed')
+          "
+
+      - name: Validate Shell scripts (bash -n, LF check & shellcheck)
+        run: |
+          for f in nas/docker-systemd-proxy.sh scripts/check-network.sh; do
+            if grep -q $'\r' "$f"; then
+              echo "CRLF detected in $f"
+              exit 1
+            fi
+            bash -n "$f"
+            shellcheck "$f"
+          done
+
+      - name: Validate PowerShell script syntax
+        run: |
+          pwsh -NoProfile -Command '
+            $errors = $null
+            $tokens = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path "scripts/check-network.ps1"),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_.ToString() }
+              exit 1
+            }
+            Write-Output "PowerShell AST validation passed"
+          '
